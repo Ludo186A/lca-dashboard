@@ -1,0 +1,231 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  /* Light mode - fondo celeste, cards blancas (contraste via slate overrides) */
+  --background: #dce8f5;
+  --foreground: #1a2332;
+  --card: #ffffff;
+  --card-foreground: #1a2332;
+  --card-solid: #ffffff;
+  --popover: #ffffff;
+  --popover-foreground: #1a2332;
+  --primary: #059669;
+  --primary-foreground: #ffffff;
+  --secondary: #eaf1fa;
+  --secondary-foreground: #1a2332;
+  --muted: #e4edf7;
+  --muted-foreground: #4a5f78;
+  --accent: #eaf1fa;
+  --accent-foreground: #1a2332;
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+  --border: #b8cfe8;
+  --input: #eaf1fa;
+  --ring: #059669;
+  --chart-1: #059669;
+  --chart-2: #d97706;
+  --chart-3: #ea580c;
+  --chart-4: #dc2626;
+  --chart-5: #64748b;
+  --radius: 0.75rem;
+  --sidebar: #cddff2;
+  --sidebar-foreground: #1a2332;
+  --sidebar-primary: #059669;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #c4d9ee;
+  --sidebar-accent-foreground: #1a2332;
+  --sidebar-border: #b8cfe8;
+  --sidebar-ring: #059669;
+}
+
+/* Dark mode - Slate Pro: azul-negro suave, profundidad real entre capas */
+.dark {
+  --background: #0d1117;
+  --foreground: #e6edf3;
+  --card: #161b22;
+  --card-foreground: #e6edf3;
+  --card-solid: #161b22;
+  --popover: #1c2128;
+  --popover-foreground: #e6edf3;
+  --primary: #10b981;
+  --primary-foreground: #0d1117;
+  --secondary: #21262d;
+  --secondary-foreground: #e6edf3;
+  --muted: #21262d;
+  --muted-foreground: #8b949e;
+  --accent: #21262d;
+  --accent-foreground: #e6edf3;
+  --destructive: #f85149;
+  --destructive-foreground: #ffffff;
+  --border: rgb(48 54 61 / 0.8);
+  --input: #21262d;
+  --ring: #10b981;
+  --chart-1: #10b981;
+  --chart-2: #f59e0b;
+  --chart-3: #f97316;
+  --chart-4: #f85149;
+  --chart-5: #8b949e;
+  --sidebar: #161b22;
+  --sidebar-foreground: #e6edf3;
+  --sidebar-primary: #10b981;
+  --sidebar-primary-foreground: #0d1117;
+  --sidebar-accent: #21262d;
+  --sidebar-accent-foreground: #e6edf3;
+  --sidebar-border: rgb(48 54 61 / 0.8);
+  --sidebar-ring: #10b981;
+}
+
+@theme inline {
+  --font-sans: 'Geist', 'Geist Fallback', system-ui, sans-serif;
+  --font-mono: 'Geist Mono', 'Geist Mono Fallback', monospace;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  
+  /* Override Tailwind slate colors in light mode so hardcoded dark-mode card
+     backgrounds (bg-slate-900/50, bg-slate-800/50, etc.) render as light blue-gray
+     instead of near-black — no need to touch any .tsx component */
+  :root:not(.dark) {
+    --color-slate-50:  240 246 252;
+    --color-slate-100: 224 235 247;
+    --color-slate-200: 200 218 237;
+    --color-slate-300: 170 196 224;
+    --color-slate-400: 130 162 204;
+    --color-slate-500: 100 132 172;
+    --color-slate-600:  75 105 145;
+    --color-slate-700:  55  82 118;
+    --color-slate-800: 210 225 242;  /* bg-slate-800/xx → light blue-gray card */
+    --color-slate-900: 220 232 245;  /* bg-slate-900/xx → light blue-gray card */
+    --color-slate-950: 200 218 237;
+  }
+}
+
+/* Glassmorphism utility classes */
+.glass-card {
+  @apply bg-white dark:bg-slate-900/50 backdrop-blur-md border border-slate-200 dark:border-slate-800/50 shadow-md shadow-slate-200/60 dark:shadow-slate-950/50;
+}
+
+.glass-card-hover {
+  @apply transition-all duration-200 hover:bg-slate-50 dark:hover:bg-slate-800/50 hover:border-slate-300 dark:hover:border-slate-700/50;
+}
+
+/* 3D depth effects */
+.depth-1 {
+  box-shadow: 
+    0 1px 2px rgba(0, 0, 0, 0.1),
+    0 2px 4px rgba(0, 0, 0, 0.08),
+    0 4px 8px rgba(0, 0, 0, 0.05);
+}
+
+.dark .depth-1 {
+  box-shadow: 
+    0 1px 2px rgba(0, 0, 0, 0.3),
+    0 2px 4px rgba(0, 0, 0, 0.2),
+    0 4px 8px rgba(0, 0, 0, 0.1);
+}
+
+.depth-2 {
+  box-shadow: 
+    0 2px 4px rgba(0, 0, 0, 0.1),
+    0 4px 8px rgba(0, 0, 0, 0.08),
+    0 8px 16px rgba(0, 0, 0, 0.05),
+    0 16px 32px rgba(0, 0, 0, 0.02);
+}
+
+.dark .depth-2 {
+  box-shadow: 
+    0 2px 4px rgba(0, 0, 0, 0.3),
+    0 4px 8px rgba(0, 0, 0, 0.2),
+    0 8px 16px rgba(0, 0, 0, 0.1),
+    0 16px 32px rgba(0, 0, 0, 0.05);
+}
+
+/* Typography scale overrides — bump up all text sizes for better readability in cards */
+@layer base {
+  :root {
+    --font-size-xs:   0.8125rem;  /* 13px  — was 12px */
+    --font-size-sm:   0.9375rem;  /* 15px  — was 14px */
+    --font-size-base: 1rem;       /* 16px  — unchanged */
+    --font-size-lg:   1.125rem;   /* 18px  — unchanged */
+  }
+}
+
+@layer utilities {
+  .text-xs   { font-size: var(--font-size-xs);   line-height: 1.5; }
+  .text-sm   { font-size: var(--font-size-sm);   line-height: 1.55; }
+  .text-base { font-size: var(--font-size-base);  line-height: 1.6; }
+  .text-lg   { font-size: var(--font-size-lg);    line-height: 1.6; }
+}
+
+/* Card shadows — visible in light mode, subtle in dark mode */
+:root {
+  --shadow-card: 0 1px 3px rgba(26, 35, 50, 0.08),
+                 0 4px 12px rgba(26, 35, 50, 0.06),
+                 0 1px 2px rgba(26, 35, 50, 0.04);
+}
+
+.dark {
+  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.4),
+                 0 4px 12px rgba(0, 0, 0, 0.25);
+}
+
+@layer utilities {
+  .bg-card {
+    box-shadow: var(--shadow-card);
+  }
+}
+
+/* Score bar animation */
+.score-bar-fill {
+  transition: width 1s ease-out;
+}
+
+/* Smooth scroll */
+html {
+  scroll-behavior: smooth;
+}

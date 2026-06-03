@@ -1,0 +1,460 @@
+'use client'
+
+import { cn } from '@/lib/utils'
+import { Clock, TrendingUp, TrendingDown, Minus, Info, ArrowRight, Activity } from 'lucide-react'
+import type { Score } from '@/lib/db'
+import { MetricCard } from '@/components/dashboard/base/metric-card'
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/components/ui/tooltip'
+
+interface SessionSignal {
+  signal_type: string
+  direction: string | null
+  strength: number | null
+  value: string | null
+  notes: string | null
+  date: string | null
+}
+
+interface SessionDay {
+  date: string
+  asian_open: number | null
+  asian_high: number | null
+  asian_low: number | null
+  asian_close: number | null
+  asian_range: number | null
+  london_open: number | null
+  london_high: number | null
+  london_low: number | null
+  london_close: number | null
+  london_range: number | null
+  ny_open: number | null
+  ny_high: number | null
+  ny_low: number | null
+  ny_close: number | null
+  ny_range: number | null
+  atr14: number | null
+  range_ratio: number | null
+  asian_class: string | null
+  london_sweeps_high: boolean | null
+  london_sweeps_low: boolean | null
+  london_sweeps_both: boolean | null
+  london_dir: string | null
+  ny_dir: string | null
+  day_close_dir: string | null
+  london_ny_continuation: boolean | null
+}
+
+interface SessionStat {
+  condition: string
+  stat_group: string
+  n: number | null
+  sweep_high_pct: number | null
+  sweep_low_pct: number | null
+  sweep_both_pct: number | null
+  sweep_neither_pct: number | null
+  close_up_after_sweep_high_pct: number | null
+  close_dn_after_sweep_low_pct: number | null
+  continuation_pct: number | null
+  edge_vs_50: number | null
+}
+
+interface SessionAnalysisCardProps {
+  sessionSignals: SessionSignal[]
+  latestSessionDay?: SessionDay | null
+  sessionStats?: SessionStat[]
+  score?: Score | null
+  assetName?: string
+  className?: string
+}
+
+// ─── Note parsers ─────────────────────────────────────────────────────────────
+
+function parseAsianNotes(notes: string | null): {
+  classification: string
+  sweepHighPct: number | null
+  sweepLowPct: number | null
+  n: number | null
+} {
+  if (!notes) return { classification: '', sweepHighPct: null, sweepLowPct: null, n: null }
+  const classMatch    = notes.match(/Class:\s*([^\|]+)/)
+  const highMatch     = notes.match(/sweep_high_pct:\s*([\d.]+)/)
+  const lowMatch      = notes.match(/sweep_low_pct:\s*([\d.]+)/)
+  const nMatch        = notes.match(/n:\s*(\d+)/)
+  return {
+    classification: classMatch  ? classMatch[1].trim()       : '',
+    sweepHighPct:   highMatch   ? parseFloat(highMatch[1])   : null,
+    sweepLowPct:    lowMatch    ? parseFloat(lowMatch[1])    : null,
+    n:              nMatch      ? parseInt(nMatch[1])        : null,
+  }
+}
+
+function parseSweepNotes(notes: string | null): {
+  closeHistPct: number | null
+  n: number | null
+  sweepDir: string
+} {
+  if (!notes) return { closeHistPct: null, n: null, sweepDir: '' }
+  const closeMatch = notes.match(/close_hist_pct:\s*([\d.]+)/)
+  const nMatch     = notes.match(/n:\s*(\d+)/)
+  const dirMatch   = notes.match(/sweep_dir:\s*([^\|]+)/)
+  return {
+    closeHistPct: closeMatch ? parseFloat(closeMatch[1]) : null,
+    n:            nMatch     ? parseInt(nMatch[1])       : null,
+    sweepDir:     dirMatch   ? dirMatch[1].trim()        : '',
+  }
+}
+
+function parseContinuationNotes(notes: string | null): {
+  edgeVs50: number | null
+  winRate: number | null
+  n: number | null
+  contDir: string
+} {
+  if (!notes) return { edgeVs50: null, winRate: null, n: null, contDir: '' }
+  const edgeMatch = notes.match(/edge_vs_50:\s*([\d.+-]+)/)
+  const wrMatch   = notes.match(/win_rate:\s*([\d.]+)/)
+  const nMatch    = notes.match(/n:\s*(\d+)/)
+  const dirMatch  = notes.match(/cont_dir:\s*([^\|]+)/)
+  return {
+    edgeVs50: edgeMatch ? parseFloat(edgeMatch[1]) : null,
+    winRate:  wrMatch   ? parseFloat(wrMatch[1])   : null,
+    n:        nMatch    ? parseInt(nMatch[1])       : null,
+    contDir:  dirMatch  ? dirMatch[1].trim()        : '',
+  }
+}
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+function dirBadge(dir: string | null | undefined) {
+  if (dir === 'BULL') return (
+    <span className="flex items-center gap-1 text-emerald-400 text-xs font-semibold">
+      <TrendingUp className="w-3 h-3" /> BULL
+    </span>
+  )
+  if (dir === 'BEAR') return (
+    <span className="flex items-center gap-1 text-red-400 text-xs font-semibold">
+      <TrendingDown className="w-3 h-3" /> BEAR
+    </span>
+  )
+  return <span className="flex items-center gap-1 text-slate-500 text-xs"><Minus className="w-3 h-3" /> NEUTRAL</span>
+}
+
+function probBar(pct: number | null, colorClass: string) {
+  if (pct == null) return null
+  const fill = Math.min(pct, 100)
+  return (
+    <div className="mt-1.5">
+      <div className="flex justify-between text-[10px] text-slate-600 mb-0.5">
+        <span>prob. histórica</span>
+        <span className={colorClass}>{pct.toFixed(1)}%</span>
+      </div>
+      <div className="h-1.5 bg-slate-800 rounded-full overflow-hidden">
+        <div
+          className={cn('h-full rounded-full transition-all duration-500', colorClass.replace('text-', 'bg-'))}
+          style={{ width: `${fill}%` }}
+        />
+      </div>
+    </div>
+  )
+}
+
+// ─── Helpers for formatting ───────────────────────────────────────────────────
+
+function formatPrice(price: number | null | undefined, assetName?: string): string {
+  if (price == null) return '—'
+  const absPrice = Math.abs(price)
+  if (absPrice >= 1000) return price.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })
+  if (absPrice >= 100) return price.toFixed(1)
+  if (absPrice >= 10) return price.toFixed(2)
+  return price.toFixed(4)
+}
+
+function formatRange(range: number | null | undefined): string {
+  if (range == null) return '—'
+  if (range >= 100) return `${range.toFixed(0)} pts`
+  if (range >= 10) return `${range.toFixed(1)} pts`
+  return `${range.toFixed(2)} pts`
+}
+
+function dirArrow(dir: string | null): string {
+  if (dir === 'UP' || dir === 'BULL') return '▲'
+  if (dir === 'DOWN' || dir === 'BEAR') return '▼'
+  return '—'
+}
+
+function dirColorClass(dir: string | null): string {
+  if (dir === 'UP' || dir === 'BULL') return 'text-emerald-400'
+  if (dir === 'DOWN' || dir === 'BEAR') return 'text-red-400'
+  return 'text-slate-500'
+}
+
+function classBadge(className: string | null): { label: string; color: string; desc: string } {
+  switch (className) {
+    case 'ACCUMULATION':
+      return { label: 'ACUMULACIÓN', color: 'bg-amber-500/15 text-amber-400 border-amber-500/30', desc: 'Rango Asian comprimido (< 0.7× ATR). Alto potencial de breakout en London.' }
+    case 'EXPANSION':
+      return { label: 'EXPANSIÓN', color: 'bg-orange-500/15 text-orange-400 border-orange-500/30', desc: 'Rango Asian extendido (> 1.3× ATR). Menor probabilidad de sweep limpio.' }
+    case 'NORMAL':
+    default:
+      return { label: 'NORMAL', color: 'bg-slate-500/10 text-slate-400 border-slate-500/30', desc: 'Rango Asian dentro del promedio (0.7-1.3× ATR).' }
+  }
+}
+
+// ─── Component ────────────────────────────────────────────────────────────────
+
+export function SessionAnalysisCard({ sessionSignals, latestSessionDay, sessionStats, score, assetName, className }: SessionAnalysisCardProps) {
+  const day = latestSessionDay
+  const stats = sessionStats ?? []
+  
+  // Find relevant stats based on current conditions
+  const baseClass = day?.asian_class ?? 'NORMAL'
+  const londonDir = day?.london_dir ?? 'FLAT'
+  const baseStat = stats.find(s => s.condition === `ASIAN_${baseClass}` && s.stat_group === 'london_sweep')
+  const conditionalStat = stats.find(s => s.condition === `ASIAN_${baseClass}_LONDON_${londonDir}` && s.stat_group === 'continuation')
+  const allDaysStat = stats.find(s => s.condition === 'ALL_DAYS' && s.stat_group === 'london_sweep')
+
+  // Derived values
+  const rangeRatio = day?.range_ratio ?? null
+  const atr = day?.atr14 ?? null
+  const asianRange = day?.asian_range ?? null
+  const londonRange = day?.london_range ?? null
+  const nyRange = day?.ny_range ?? null
+
+  // Narrative sentence builder
+  function buildNarrative(): string {
+    if (!day) return 'Sin datos de sesiones recientes.'
+    
+    const parts: string[] = []
+    
+    // Asian narrative
+    const classLabel = classBadge(day.asian_class).label.toLowerCase()
+    parts.push(`Asian ${classLabel} (${formatRange(day.asian_range)}${rangeRatio ? `, ${rangeRatio.toFixed(1)}× ATR` : ''})`)
+    
+    // London narrative
+    const londonAction: string[] = []
+    if (day.london_sweeps_high) londonAction.push('barrió HIGH')
+    if (day.london_sweeps_low) londonAction.push('barrió LOW')
+    if (londonAction.length === 0) londonAction.push('sin sweep')
+    
+    parts.push(`London ${londonAction.join(' + ')} | ${dirArrow(day.london_dir)} ${formatRange(day.london_range)}`)
+    
+    // NY narrative
+    const nyCont = day.london_ny_continuation ? 'continuó' : 'revirtió'
+    parts.push(`NY ${nyCont} | ${dirArrow(day.ny_dir)} ${formatRange(day.ny_range)}`)
+    
+    return parts.join(' → ')
+  }
+
+  // Historical context
+  function buildHistoricalContext(): string | null {
+    if (!day || !baseStat) return null
+    
+    const contexts: string[] = []
+    
+    // Sweep probabilities
+    if (day.london_sweeps_high && baseStat.close_up_after_sweep_high_pct != null) {
+      contexts.push(`Tras sweep HIGH, cierre UP ${baseStat.close_up_after_sweep_high_pct.toFixed(0)}% histórico`)
+    }
+    if (day.london_sweeps_low && baseStat.close_dn_after_sweep_low_pct != null) {
+      contexts.push(`Tras sweep LOW, cierre DOWN ${baseStat.close_dn_after_sweep_low_pct.toFixed(0)}% histórico`)
+    }
+    
+    // Continuation probability
+    if (conditionalStat?.continuation_pct != null) {
+      contexts.push(`${baseClass}+London ${londonDir} → NY continúa ${conditionalStat.continuation_pct.toFixed(0)}%`)
+    }
+    
+    return contexts.length > 0 ? contexts.join(' · ') : null
+  }
+
+  const sessionDir = score?.session_direction ?? null
+  const scoreSession = score?.score_session != null ? Number(score.score_session) : null
+  const isBull = sessionDir === 'BULL'
+  const isBear = sessionDir === 'BEAR'
+  const classInfo = classBadge(day?.asian_class ?? null)
+
+  return (
+    <MetricCard className={className}>
+      {/* ── HEADER ── */}
+      <div className="flex items-center justify-between mb-4">
+        <div className="flex items-center gap-2">
+          <Clock className="w-4 h-4 text-slate-500" />
+          <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-400">
+            Sesiones
+          </h3>
+        </div>
+        <div className="flex items-center gap-2">
+          {scoreSession != null && scoreSession > 0 && (
+            <span className="text-[10px] text-slate-600 font-mono">
+              +{scoreSession.toFixed(1)} pts
+            </span>
+          )}
+          <span className={cn(
+            'px-2.5 py-1 rounded-lg text-xs font-semibold border',
+            isBull ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30' :
+            isBear ? 'bg-red-500/10 text-red-400 border-red-500/30' :
+            'bg-slate-500/10 text-slate-400 border-slate-500/30'
+          )}>
+            {isBull ? '▲ BULL' : isBear ? '▼ BEAR' : '— NEUTRAL'}
+          </span>
+        </div>
+      </div>
+
+      {!day ? (
+        <p className="text-sm text-slate-500">Sin datos de sesión reciente.</p>
+      ) : (
+        <>
+          {/* ── NARRATIVA PRINCIPAL ── */}
+          <div className="mb-4 p-3 bg-slate-800/40 rounded-lg border border-slate-700/30">
+            <p className="text-xs text-slate-300 leading-relaxed">
+              {buildNarrative()}
+            </p>
+            {buildHistoricalContext() && (
+              <p className="mt-2 text-[10px] text-slate-500 italic">
+                {buildHistoricalContext()}
+              </p>
+            )}
+          </div>
+
+          {/* ── SECCIONES DETALLADAS ── */}
+          <div className="space-y-3">
+            {/* Asian Session */}
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-[10px] uppercase tracking-wider text-slate-500">Asian (22:00-07:00 UTC)</span>
+                <TooltipProvider>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <span className={cn('text-[10px] px-2 py-0.5 rounded border cursor-help', classInfo.color)}>
+                        {classInfo.label}
+                      </span>
+                    </TooltipTrigger>
+                    <TooltipContent side="top" className="max-w-xs">
+                      <p className="text-xs">{classInfo.desc}</p>
+                    </TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
+              </div>
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="bg-slate-900/50 rounded p-2">
+                  <span className="text-[9px] text-slate-600 block">Open</span>
+                  <span className="text-xs font-mono text-slate-300">{formatPrice(day.asian_open, assetName)}</span>
+                </div>
+                <div className="bg-slate-900/50 rounded p-2">
+                  <span className="text-[9px] text-slate-600 block">Range</span>
+                  <span className="text-xs font-mono text-slate-300">{formatRange(day.asian_range)}</span>
+                </div>
+                <div className="bg-slate-900/50 rounded p-2">
+                  <span className="text-[9px] text-slate-600 block">vs ATR</span>
+                  <span className={cn('text-xs font-mono', rangeRatio && rangeRatio < 0.7 ? 'text-amber-400' : rangeRatio && rangeRatio > 1.3 ? 'text-orange-400' : 'text-slate-300')}>
+                    {rangeRatio ? `${rangeRatio.toFixed(1)}×` : '—'}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* London Session */}
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-[10px] uppercase tracking-wider text-slate-500">London (07:00-16:00 UTC)</span>
+                <div className="flex items-center gap-1">
+                  {day.london_sweeps_high && (
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">SWEEP HIGH ✓</span>
+                  )}
+                  {day.london_sweeps_low && (
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-red-500/10 text-red-400 border border-red-500/20">SWEEP LOW ✓</span>
+                  )}
+                  <span className={cn('text-xs font-semibold', dirColorClass(day.london_dir))}>
+                    {dirArrow(day.london_dir)}
+                  </span>
+                </div>
+              </div>
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="bg-slate-900/50 rounded p-2">
+                  <span className="text-[9px] text-slate-600 block">Range</span>
+                  <span className="text-xs font-mono text-slate-300">{formatRange(day.london_range)}</span>
+                </div>
+                <div className="bg-slate-900/50 rounded p-2">
+                  <span className="text-[9px] text-slate-600 block">Close</span>
+                  <span className={cn('text-xs font-mono', dirColorClass(day.london_dir))}>
+                    {formatPrice(day.london_close, assetName)}
+                  </span>
+                </div>
+                <div className="bg-slate-900/50 rounded p-2">
+                  <span className="text-[9px] text-slate-600 block">Hist Context</span>
+                  <span className="text-[10px] text-slate-400">
+                    n={baseStat?.n ?? allDaysStat?.n ?? '—'}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* NY Session */}
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-[10px] uppercase tracking-wider text-slate-500">NY (13:00-22:00 UTC)</span>
+                <div className="flex items-center gap-1">
+                  {day.london_ny_continuation != null && (
+                    <TooltipProvider>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <span className={cn(
+                            'text-[10px] px-1.5 py-0.5 rounded border cursor-help',
+                            day.london_ny_continuation 
+                              ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' 
+                              : 'bg-red-500/10 text-red-400 border-red-500/20'
+                          )}>
+                            {day.london_ny_continuation ? 'CONTINÚA ✓' : 'REVIRTIÓ ✗'}
+                          </span>
+                        </TooltipTrigger>
+                        <TooltipContent side="top" className="max-w-xs">
+                          <p className="text-xs">
+                            {day.london_ny_continuation 
+                              ? `NY continuó la dirección de London (${conditionalStat?.continuation_pct?.toFixed(0)}% histórico)` 
+                              : 'NY revirtió la dirección de London'}
+                          </p>
+                        </TooltipContent>
+                      </Tooltip>
+                    </TooltipProvider>
+                  )}
+                  <span className={cn('text-xs font-semibold', dirColorClass(day.ny_dir))}>
+                    {dirArrow(day.ny_dir)}
+                  </span>
+                </div>
+              </div>
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="bg-slate-900/50 rounded p-2">
+                  <span className="text-[9px] text-slate-600 block">Range</span>
+                  <span className="text-xs font-mono text-slate-300">{formatRange(day.ny_range)}</span>
+                </div>
+                <div className="bg-slate-900/50 rounded p-2">
+                  <span className="text-[9px] text-slate-600 block">Close</span>
+                  <span className={cn('text-xs font-mono', dirColorClass(day.ny_dir))}>
+                    {formatPrice(day.ny_close, assetName)}
+                  </span>
+                </div>
+                <div className="bg-slate-900/50 rounded p-2">
+                  <span className="text-[9px] text-slate-600 block">Day Close</span>
+                  <span className={cn('text-xs font-mono', dirColorClass(day.day_close_dir))}>
+                    {dirArrow(day.day_close_dir)} vs Asian Open
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* ── NOTA METODOLÓGICA ── */}
+          <p className="mt-4 pt-3 border-t border-slate-800/50 text-[10px] text-slate-600 leading-relaxed">
+            Basado en datos OHLC reales de cada sesión. Las probabilidades históricas son condicionales 
+            al tipo de rango Asian y dirección de London. Muestra el último día disponible en la base de datos.
+          </p>
+        </>
+      )}
+    </MetricCard>
+  )
+}
